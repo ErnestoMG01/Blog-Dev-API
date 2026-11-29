@@ -5,14 +5,20 @@ from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
-from app.core.database import Base, engine, get_db
+from app.core.database import Base, SessionLocal, engine, get_db
 from sqlalchemy.orm import Session
 from sqlalchemy import select
-from app.models import content  # noqa: F401
+from app.models import content, portfolio  # noqa: F401
 from app.api.v1.api import router as api_router
 from app.models.content import Content
+from app.services.portfolio_seed import ensure_portfolio_seeded
 
 Base.metadata.create_all(bind=engine)
+try:
+    with SessionLocal() as _seed_db:
+        ensure_portfolio_seeded(_seed_db)
+except Exception:
+    pass
 
 app = FastAPI(title="Blog Dev CMS API", version="1.0.0")
 allowed_origins = settings.allowed_origins
@@ -24,7 +30,7 @@ app.add_middleware(
     allow_origins=[origin.strip() for origin in allowed_origins.split(",") if origin.strip()],
     allow_credentials=True,
     allow_headers=["Content-Type", "X-Admin-API-Key", "Authorization"],
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 )
 
 
