@@ -5,30 +5,26 @@ from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
-from app.core.database import Base, SessionLocal, engine, get_db
+from app.core.database import Base, get_active_session_factory, get_database_status, get_db
 from sqlalchemy.orm import Session
-from sqlalchemy import select
 from app.models import content, portfolio  # noqa: F401
 from app.api.v1.api import router as api_router
 from app.models.content import Content
 from app.services.portfolio_seed import ensure_portfolio_seeded
 
-_db_initialized = False
 
-
-def try_init_database() -> tuple[bool, str | None]:
-    global _db_initialized
+def try_init_database(force_probe: bool = False) -> dict:
+    status_info = get_database_status(force_probe=force_probe)
     try:
-        Base.metadata.create_all(bind=engine)
-        with SessionLocal() as seed_db:
+        factory = get_active_session_factory()
+        with factory() as seed_db:
             ensure_portfolio_seeded(seed_db)
-        _db_initialized = True
-        return True, None
-    except Exception as exc:
-        return False, exc.__class__.__name__
+    except Exception:
+        pass
+    return status_info
 
 
-try_init_database()
+try_init_database(force_probe=True)
 
 app = FastAPI(title="Blog Dev CMS API", version="1.0.0")
 allowed_origins = settings.allowed_origins
@@ -61,21 +57,10 @@ app.include_router(api_router, prefix="/api/v1")
 
 @app.get("/health")
 def health():
-    ok = _db_initialized
-    err_type: str | None = None
-    if not ok:
-        ok, err_type = try_init_database()
-    else:
-        try:
-            with SessionLocal() as check_db:
-                check_db.execute(select(1))
-        except Exception as exc:
-            ok = False
-            err_type = exc.__class__.__name__
+    db_info = try_init_database(force_probe=True)
     return {
         "status": "ok",
-        "database": "connected" if ok else "unreachable",
-        "db_error": err_type,
+        **db_info,
         "admin_configured": bool(settings.admin_api_key),
     }
 
