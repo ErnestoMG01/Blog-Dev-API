@@ -191,6 +191,8 @@ DEFAULT_SECTIONS: list[dict] = [
                     "description": "Aplicación interactiva de análisis estadístico que convierte datos complejos en historias visuales fáciles de interpretar.",
                     "progress": 94,
                     "subtitle": "https://github.com/ErnestoMG01?tab=repositories",
+                    "media_url": "assets/temp-proj-stats.jpg",
+                    "media_type": "image",
                 },
                 {
                     "id": "proj-2",
@@ -199,6 +201,8 @@ DEFAULT_SECTIONS: list[dict] = [
                     "description": "Plataforma dirigida a agrónomos para llevar registro estructurado de cultivos, parcelas y seguimiento de clientes.",
                     "progress": 88,
                     "subtitle": "https://github.com/ErnestoMG01?tab=repositories",
+                    "media_url": "assets/temp-proj-agrodata.jpg",
+                    "media_type": "image",
                 },
                 {
                     "id": "proj-3",
@@ -207,6 +211,8 @@ DEFAULT_SECTIONS: list[dict] = [
                     "description": "Formateador y procesador automatizado de registros de asistencia para agilizar el cálculo de nómina.",
                     "progress": 92,
                     "subtitle": "https://github.com/ErnestoMG01/Nomina-RelojChecador",
+                    "media_url": "assets/temp-proj-nomina.jpg",
+                    "media_type": "image",
                 },
             ],
         },
@@ -375,6 +381,30 @@ def ensure_portfolio_seeded(db: Session) -> PortfolioTheme:
                 )
             )
         changed = True
+
+    else:
+        proj_defaults = {
+            "proj-1": "assets/temp-proj-stats.jpg",
+            "proj-2": "assets/temp-proj-agrodata.jpg",
+            "proj-3": "assets/temp-proj-nomina.jpg",
+        }
+        proj_section = (
+            db.query(PortfolioSection)
+            .filter(PortfolioSection.section_key == "projects")
+            .first()
+        )
+        if proj_section and isinstance(proj_section.content_data, dict):
+            updated_data = deepcopy(proj_section.content_data)
+            items = updated_data.get("items") or []
+            patched = False
+            for item in items:
+                if isinstance(item, dict) and not item.get("media_url") and item.get("id") in proj_defaults:
+                    item["media_url"] = proj_defaults[item["id"]]
+                    item["media_type"] = "image"
+                    patched = True
+            if patched:
+                proj_section.content_data = updated_data
+                changed = True
 
     landing_metric = db.query(SiteMetric).filter(SiteMetric.metric_key == "landing_views").first()
     if not landing_metric:
