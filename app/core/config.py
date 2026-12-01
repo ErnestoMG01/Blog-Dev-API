@@ -19,9 +19,11 @@ class Settings(BaseSettings):
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_database_url(cls, value: str | None) -> str:
-        url = value or "sqlite:///./blog_dev.db"
+        url = (value or "sqlite:///./blog_dev.db").strip()
         if url.startswith("postgres://"):
-            return url.replace("postgres://", "postgresql://", 1)
+            url = url.replace("postgres://", "postgresql+psycopg://", 1)
+        elif url.startswith("postgresql://"):
+            url = url.replace("postgresql://", "postgresql+psycopg://", 1)
         return url
 
 settings = Settings()

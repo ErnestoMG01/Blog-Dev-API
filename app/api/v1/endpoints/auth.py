@@ -27,15 +27,18 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 
     identifier = (payload.email or payload.username or "").strip().lower()
     if identifier:
-        user = (
-            db.query(AdminUser)
-            .filter(func.lower(AdminUser.email) == identifier, AdminUser.active.is_(True))
-            .first()
-        )
-        if user and user.password_hash:
-            candidate_hash = hash_password(payload.password)
-            if secrets.compare_digest(user.password_hash, candidate_hash):
-                return {"access_token": create_access_token(), "token_type": "bearer"}
+        try:
+            user = (
+                db.query(AdminUser)
+                .filter(func.lower(AdminUser.email) == identifier, AdminUser.active.is_(True))
+                .first()
+            )
+            if user and user.password_hash:
+                candidate_hash = hash_password(payload.password)
+                if secrets.compare_digest(user.password_hash, candidate_hash):
+                    return {"access_token": create_access_token(), "token_type": "bearer"}
+        except Exception:
+            pass
 
     if not settings.admin_api_key:
         raise HTTPException(

@@ -13,12 +13,22 @@ from app.api.v1.api import router as api_router
 from app.models.content import Content
 from app.services.portfolio_seed import ensure_portfolio_seeded
 
-Base.metadata.create_all(bind=engine)
-try:
-    with SessionLocal() as _seed_db:
-        ensure_portfolio_seeded(_seed_db)
-except Exception:
-    pass
+_db_initialized = False
+
+
+def try_init_database() -> tuple[bool, str | None]:
+    global _db_initialized
+    try:
+        Base.metadata.create_all(bind=engine)
+        with SessionLocal() as seed_db:
+            ensure_portfolio_seeded(seed_db)
+        _db_initialized = True
+        return True, None
+    except Exception as exc:
+        return False, exc.__class__.__name__
+
+
+try_init_database()
 
 app = FastAPI(title="Blog Dev CMS API", version="1.0.0")
 allowed_origins = settings.allowed_origins
@@ -51,7 +61,23 @@ app.include_router(api_router, prefix="/api/v1")
 
 @app.get("/health")
 def health():
-    return {"status":"ok"}
+    ok = _db_initialized
+    err_type: str | None = None
+    if not ok:
+        ok, err_type = try_init_database()
+    else:
+        try:
+            with SessionLocal() as check_db:
+                check_db.execute(select(1))
+        except Exception as exc:
+            ok = False
+            err_type = exc.__class__.__name__
+    return {
+        "status": "ok",
+        "database": "connected" if ok else "unreachable",
+        "db_error": err_type,
+        "admin_configured": bool(settings.admin_api_key),
+    }
 
 
 @app.get("/sitemap.xml", response_class=Response)
