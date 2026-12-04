@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Bases de datos locales y respaldos
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Archivos subidos por el CMS
+app/static/uploads/
+
+# Logs y sistema
+*.log
+logs/
+.DS_Store
+Thumbs.db
