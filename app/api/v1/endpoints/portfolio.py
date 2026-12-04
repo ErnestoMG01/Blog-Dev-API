@@ -4,12 +4,12 @@ import hashlib
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import require_admin_api_key
+from app.core.security import is_admin_request, require_admin_api_key
 from app.models.portfolio import (
     AdminUser,
     ContactMessage,
@@ -72,17 +72,54 @@ def get_public_portfolio(
 
 
 @router.post("/view")
-def register_landing_view(db: Session = Depends(get_db)):
+def register_landing_view(
+    page_slug: str = Query(default="main", max_length=80),
+    x_admin_api_key: str | None = Header(default=None),
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
     ensure_portfolio_seeded(db)
-    metric = db.query(SiteMetric).filter(SiteMetric.metric_key == "landing_views").first()
-    if not metric:
-        metric = SiteMetric(metric_key="landing_views", count=1)
-        db.add(metric)
+    slug = _slugify_key(page_slug or "main")
+    owner_view = is_admin_request(x_admin_api_key, authorization)
+    prefix = "landing_owner_views" if owner_view else "landing_views"
+
+    total_metric = db.query(SiteMetric).filter(SiteMetric.metric_key == prefix).first()
+    if not total_metric:
+        total_metric = SiteMetric(metric_key=prefix, count=0)
+        db.add(total_metric)
+        db.flush()
+    total_metric.count = (total_metric.count or 0) + 1
+
+    page_key = f"{prefix}:{slug}"
+    page_metric = db.query(SiteMetric).filter(SiteMetric.metric_key == page_key).first()
+    if not page_metric:
+        initial = 0
+        if not owner_view and slug == "main":
+            # El histórico anterior se registró sin slug: pertenece a la landing principal.
+            initial = max(0, (total_metric.count or 0) - 1)
+        page_metric = SiteMetric(metric_key=page_key, count=initial + 1)
+        db.add(page_metric)
     else:
-        metric.count = (metric.count or 0) + 1
+        page_metric.count = (page_metric.count or 0) + 1
+
     db.commit()
-    db.refresh(metric)
-    return {"landing_views": metric.count}
+    db.refresh(total_metric)
+    db.refresh(page_metric)
+
+    public_total = (
+        db.query(SiteMetric).filter(SiteMetric.metric_key == "landing_views").first()
+    )
+    owner_total = (
+        db.query(SiteMetric).filter(SiteMetric.metric_key == "landing_owner_views").first()
+    )
+    return {
+        "landing_views": public_total.count if public_total else 0,
+        "landing_views_public": public_total.count if public_total else 0,
+        "landing_views_owner": owner_total.count if owner_total else 0,
+        "landing_views_page": page_metric.count,
+        "page_slug": slug,
+        "owner_view": owner_view,
+    }
 
 
 @router.get("/admin", response_model=PortfolioPayloadOut, dependencies=[Depends(require_admin_api_key)])

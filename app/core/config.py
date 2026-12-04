@@ -1,8 +1,30 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import field_validator
+from pydantic import model_validator
+
+DEFAULT_DATABASE_URL = "sqlite:///./blog_dev.db"
+
+
+def normalize_postgres_url(url: str) -> str:
+    """Normaliza cualquier URL de PostgreSQL al driver psycopg (v3)."""
+
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql+psycopg://", 1)
+    if url.startswith("postgresql+psycopg2://"):
+        return url.replace("postgresql+psycopg2://", "postgresql+psycopg://", 1)
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return url
+
 
 class Settings(BaseSettings):
-    database_url: str = "sqlite:///./blog_dev.db"
+    # DATABASE_URL tiene prioridad. SUPABASE_DB_URL permite configurar la base
+    # de Supabase sin reutilizar el nombre estándar de Render/SQLAlchemy.
+    database_url: str = ""
+    supabase_db_url: str = ""
+    database_fallback_url: str = "sqlite:///./blog_dev_fallback.db"
+    database_probe_seconds: int = 60
+    database_connect_timeout: int = 5
+
     allowed_origins: str = (
         "http://localhost:5173,http://localhost:3000,http://localhost:8443,"
         "https://ernestomg01.github.io"
@@ -16,14 +38,11 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    @field_validator("database_url", mode="before")
-    @classmethod
-    def normalize_database_url(cls, value: str | None) -> str:
-        url = (value or "sqlite:///./blog_dev.db").strip()
-        if url.startswith("postgres://"):
-            url = url.replace("postgres://", "postgresql+psycopg://", 1)
-        elif url.startswith("postgresql://"):
-            url = url.replace("postgresql://", "postgresql+psycopg://", 1)
-        return url
+    @model_validator(mode="after")
+    def resolve_database_url(self) -> "Settings":
+        url = (self.database_url or self.supabase_db_url or DEFAULT_DATABASE_URL).strip()
+        self.database_url = normalize_postgres_url(url)
+        return self
+
 
 settings = Settings()

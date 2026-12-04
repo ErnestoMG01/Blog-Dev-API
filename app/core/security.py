@@ -49,6 +49,26 @@ def verify_access_token(token: str) -> bool:
         return False
 
 
+def is_admin_request(
+    x_admin_api_key: str | None = None,
+    authorization: str | None = None,
+) -> bool:
+    """Detecta si una petición viene del administrador sin lanzar 401.
+
+    Se usa en endpoints públicos (registro de vistas) para separar las visitas
+    del propietario de las visitas anónimas.
+    """
+
+    if not settings.admin_api_key:
+        return False
+    if authorization and authorization.lower().startswith("bearer "):
+        if verify_access_token(authorization[7:].strip()):
+            return True
+    if x_admin_api_key and secrets.compare_digest(x_admin_api_key, settings.admin_api_key):
+        return True
+    return False
+
+
 def require_admin_api_key(
     x_admin_api_key: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
@@ -58,9 +78,6 @@ def require_admin_api_key(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="La protección administrativa no está configurada",
         )
-    if authorization and authorization.lower().startswith("bearer "):
-        if verify_access_token(authorization[7:].strip()):
-            return
-    if x_admin_api_key and secrets.compare_digest(x_admin_api_key, settings.admin_api_key):
+    if is_admin_request(x_admin_api_key, authorization):
         return
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No autorizado")
