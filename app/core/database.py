@@ -90,7 +90,8 @@ def _redact(value: str) -> str:
         r"(?i)(postgres(?:ql)?(?:\+psycopg)?://[^:\s/@]+:)[^@\s]+@", r"\1***@", text_value
     )
     text_value = re.sub(r"(?i)(dbname)\s*=\s*[^\s&;]+", r"\1=***", text_value)
-    return text_value.strip()[:400]
+    cleaned = text_value.strip()
+    return cleaned if len(cleaned) <= 400 else f"{cleaned[:397]}..."
 
 
 def _hint_for_error(detail: str) -> str | None:
@@ -100,10 +101,18 @@ def _hint_for_error(detail: str) -> str | None:
             "Supabase rechazó las credenciales. Verifica la contraseña de la base y que "
             "los caracteres especiales estén codificados en la URL (por ejemplo @ = %40)."
         )
-    if "tenant or user not found" in low or "project not found" in low:
+    if "ssl" in low:
+        return "Problema de TLS. Agrega sslmode=require a la URL de PostgreSQL."
+    if (
+        ("tenant/user" in low and "not found" in low)
+        or "tenant or user not found" in low
+        or "project not found" in low
+        or "enotfound" in low
+    ):
         return (
-            "El proyecto de Supabase no existe o está pausado. Reactívalo en el panel de "
-            "Supabase y vuelve a desplegar."
+            "Supabase no reconoce el proyecto/tenant de la URL. Verifica el project ref "
+            "y, si el proyecto está pausado o eliminado, reactívalo/restáuralo en el panel "
+            "de Supabase. La API seguirá funcionando con el respaldo SQLite mientras tanto."
         )
     if "getaddrinfo" in low or "name or service not known" in low or "nodename nor servname" in low:
         return (
