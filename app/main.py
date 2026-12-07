@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.models import content, portfolio  # noqa: F401
 from app.api.v1.api import router as api_router
 from app.models.content import Content
+from app.models.portfolio import PortfolioSection
 from app.services.portfolio_seed import ensure_portfolio_seeded
 
 
@@ -55,12 +56,37 @@ app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
 app.include_router(api_router, prefix="/api/v1")
 
+def _content_counts() -> dict:
+    """Conteos de contenido para verificar qué base está usando la API."""
+    try:
+        factory = get_active_session_factory()
+        with factory() as count_db:
+            return {
+                "portfolio_sections": count_db.query(PortfolioSection).count(),
+                "contents": count_db.query(Content).count(),
+            }
+    except Exception:
+        return {}
+
+
+@app.get("/")
+def root():
+    return {
+        "name": "Blog Dev CMS API",
+        "version": "1.0.0",
+        "docs": "/docs",
+        "health": "/health",
+        "api": "/api/v1",
+    }
+
+
 @app.get("/health")
 def health():
     db_info = try_init_database(force_probe=True)
     return {
         "status": "ok",
         **db_info,
+        "counts": _content_counts(),
         "admin_configured": bool(settings.admin_api_key),
     }
 
@@ -68,8 +94,9 @@ def health():
 @app.get("/sitemap.xml", response_class=Response)
 def sitemap(db: Session = Depends(get_db)):
     posts = db.query(Content).filter(Content.status == "published").order_by(Content.updated_at.desc()).all()
-    urls = [f"{settings.site_url.rstrip('/')}/", f"{settings.site_url.rstrip('/')}/blog"]
-    urls.extend(f"{settings.site_url.rstrip('/')}/blog/{post.slug}" for post in posts)
+    base = settings.site_url.rstrip("/")
+    urls = [f"{base}/", f"{base}/#/blog"]
+    urls.extend(f"{base}/#/blog/{post.slug}" for post in posts)
     body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
     body += "".join(f"<url><loc>{url}</loc></url>" for url in urls)
     body += "</urlset>"

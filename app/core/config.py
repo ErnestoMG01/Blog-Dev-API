@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     jwt_expiration_minutes: int = 60
     max_upload_bytes: int = 5 * 1024 * 1024
-    site_url: str = "http://localhost:5173"
+    site_url: str = "https://ernestomg01.github.io/Blog-Dev"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
